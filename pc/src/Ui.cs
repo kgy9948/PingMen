@@ -99,7 +99,7 @@ public sealed class Card : Panel
         foreach (Control c in Body.Controls)
             if (c is Label { AutoSize: true } l) l.MaximumSize = new Size(inner - l.Margin.Horizontal, 0);
             else if (c is Row r) r.FitWidth(inner);
-            else if (c is Switch or Radio or Meter or ListBox) c.Width = inner - c.Margin.Horizontal;
+            else if (c is Switch or Radio or Meter or ListBox or WeekBars) c.Width = inner - c.Margin.Horizontal;
         MinimumSize = new Size(w, 0); MaximumSize = new Size(w, 0);
     }
 
@@ -309,7 +309,7 @@ public static class Ui
     public static T Input<T>(T c) where T : Control { c.BackColor = Pal.Cur.Input; c.ForeColor = Pal.Cur.Text; c.Font = Pal.Body; return c; }
 
     // Segoe Fluent Icons / MDL2 글리프
-    public const string GHome = "", GPhone = "", GCode = "", GBell = "", GTheme = "", GInfo = "",
+    public const string GHome = "", GPhone = "", GCode = "", GBell = "", GTheme = "", GInfo = "", GDay = "\uE787",
         GSend = "", GSync = "", GCopy = "", GKey = "", GLink = "", GDelete = "", GFolder = "",
         GSwap = "", GDownload = "", GGlobe = "", GCheck = "";
 }

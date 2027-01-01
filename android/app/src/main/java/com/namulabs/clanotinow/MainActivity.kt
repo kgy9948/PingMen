@@ -122,12 +122,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState); AfterUpdate.seen(this)
         enableEdgeToEdge()
-        handleLink(intent)
+        if (savedInstanceState == null) handleLink(intent)
         // 처음 켰으면 설정 마법사 (열리는 순간 '본 것'으로 쳐서 중간에 닫아도 다시 뜨지 않음). 알림 권한은 마법사 안에서 · 끝날 때 묻는다
         if (!Store.setupDone) { Store.wizardStep = 0; Store.wizardOpen = true; Store.markSetupDone() }
         if (!Store.wizardOpen) askNotif()
         ListenService.start(this)
-        ResetAlarm.schedule(this)
+        ResetAlarm.schedule(this); Work.schedule(this)
         UpdateCheck.init(this); UpdateCheck.cleanup(this)
         setContent {
             val sys = isSystemInDarkTheme()
@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
             val pal = if (dark) SimpleDark else SimpleLight
             val shapes = Shapes(extraSmall = CtlShape, small = CtlShape, medium = CardShape, large = CardShape)
             CompositionLocalProvider(LocalPal provides pal) {
-                MaterialTheme(colorScheme = scheme(pal), shapes = shapes) { Surface(Modifier.fillMaxSize(), color = pal.window) { Screen() } }
+                MaterialTheme(colorScheme = scheme(pal), shapes = shapes) { Surface(Modifier.fillMaxSize(), color = pal.window) { Screen(); LinkAsk(this@MainActivity) } }
             }
         }
         NowBoot.play(this, savedInstanceState, when (Store.theme) { "dark" -> true; "light" -> false; else -> NowBoot.systemDark(this) })
@@ -158,7 +158,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleLink(i: Intent?) {
         val d = i?.data ?: return
-        if (d.scheme == "clanotinow") pairWith(d.toString())
+        if (d.scheme != "clanotinow") return
+        i.data = null   // 화면이 다시 만들어져도 또 묻지 않게
+        Store.pair(d.toString(), save = false)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
     }
 
     val notifAllowed get() = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -168,6 +170,7 @@ class MainActivity : ComponentActivity() {
         val err = Store.pair(code)
         if (err != null) { Toast.makeText(this, err, Toast.LENGTH_LONG).show(); return }
         Toast.makeText(this, getString(R.string.paired_with, Store.pcName), Toast.LENGTH_SHORT).show()
+        Work.forget(this)
         ListenService.stop(this); ListenService.start(this)
     }
 
@@ -212,7 +215,9 @@ private fun Screen() {
         }
         UpdateCheck.offer?.let { r -> item { UpdateCard(ctx, scope, r) } }
         item { StatusCard(ctx) }
+        if (Work.items.isNotEmpty()) item { LiveCard() }
         item { UsageCard() }
+        if (Work.days.isNotEmpty()) item { DayCard(ctx) }
         if (showSettings || !Store.paired) item { SettingsCard(ctx, scope) }
         item {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -257,6 +262,86 @@ private fun StatusCard(ctx: MainActivity) {
         }
         Text(stringResource(R.string.pc_label, Store.pcName), fontSize = 14.sp, color = p.sub)
         if (Store.quietNow()) Text("🌙 " + stringResource(R.string.quiet_now), fontSize = 13.sp, color = p.sub)
+    }
+}
+
+/** 링크로 들어온 연결: 누구와 연결하는지 보여 주고 물어봄 */
+@Composable
+private fun LinkAsk(ctx: MainActivity) {
+    val code = Store.asking ?: return
+    val p = LocalPal.current
+    AlertDialog(onDismissRequest = { Store.asking = null }, title = { Text(stringResource(R.string.link_title, Store.askName)) },
+        text = {
+            Text(stringResource(R.string.link_text, Store.askHost) + if (Store.paired) "\n\n" + stringResource(R.string.link_replace, Store.pcName) else "", fontSize = 15.sp, color = p.text)
+        },
+        confirmButton = { TextButton(onClick = { Store.asking = null; ctx.pairWith(code) }) { Text(stringResource(R.string.link_yes)) } },
+        dismissButton = { TextButton(onClick = { Store.asking = null }) { Text(stringResource(R.string.cancel)) } })
+}
+
+/** 지금 하는 일: PC 에서 일하는 세션과 지난 시간 */
+@Composable
+private fun LiveCard() {
+    val p = LocalPal.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Work.items) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(20_000) } }
+    NowCard(stringResource(R.string.live_title)) {
+        for (i in Work.items) Column(Modifier.padding(vertical = 3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(p.accent)); Spacer(Modifier.width(9.dp))
+                Text(i.title, Modifier.weight(1f), fontSize = 15.sp, color = p.text, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(8.dp)); Text(Work.since(i.at, now), fontSize = 13.sp, color = p.sub)
+            }
+            if (i.project.isNotEmpty() && i.project != i.title) Text(i.project, Modifier.padding(start = 18.dp), fontSize = 12.sp, color = p.sub)
+            if (i.est > 0) {
+                val part = ((now - i.at) / 1000f / maxOf(i.est2, i.est)).coerceIn(0f, 1f)
+                LinearProgressIndicator(progress = { part }, Modifier.padding(start = 18.dp, top = 6.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)), color = p.accent, trackColor = p.accent.copy(alpha = if (p.dark) 0.24f else 0.16f), gapSize = 0.dp, drawStopIndicator = {})
+                Text(stringResource(R.string.live_guess, Work.dur(i.est.toLong()), Work.dur(i.est2.toLong())), Modifier.padding(start = 18.dp, top = 2.dp), fontSize = 12.sp, color = p.sub)
+            }
+        }
+    }
+}
+
+/** 하루 정리: 고른 날의 합계 + 최근 이레 막대 (누르면 그날로) */
+@Composable
+private fun DayCard(ctx: MainActivity) {
+    val p = LocalPal.current
+    var back by remember { mutableIntStateOf(0) }
+    val d = Work.days[Work.dayKey(back)]
+    val max = (0..6).maxOf { Work.days[Work.dayKey(it)]?.optLong("sec") ?: 0L }.coerceAtLeast(1)
+    NowCard(stringResource(R.string.day_card)) {
+        Row(Modifier.fillMaxWidth().height(92.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (b in 6 downTo 0) {
+                val sec = Work.days[Work.dayKey(b)]?.optLong("sec") ?: 0L
+                val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -b) }
+                val name = if (b == 0) stringResource(R.string.today) else SimpleDateFormat("E", ctx.resources.configuration.locales[0]).format(cal.time)
+                Column(Modifier.weight(1f).fillMaxHeight().clip(CtlShape).clickable(onClickLabel = name) { back = b }.background(if (b == back) p.surface2 else Color.Transparent).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                    Box(Modifier.width(22.dp).weight(1f), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().fillMaxHeight(if (sec == 0L) 0.03f else (sec.toFloat() / max).coerceIn(0.06f, 1f)).clip(RoundedCornerShape(5.dp)).background(if (b == back) p.accent else p.accent.copy(alpha = 0.4f)))
+                    }
+                    Text(name, fontSize = 12.sp, color = if (b == back) p.text else p.sub, fontWeight = if (b == back) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                }
+            }
+        }
+        if (d == null || d.optInt("n") == 0) Text(stringResource(R.string.day_none), fontSize = 14.sp, color = p.sub)
+        else {
+            Text(Work.dayLine(d), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = p.text)
+            for (t in Work.dayTop(d)) Text("• $t", fontSize = 13.sp, color = p.sub)
+        }
+        Text(stringResource(R.string.day_note), fontSize = 12.sp, color = p.sub)
+    }
+}
+
+/** 소식이 끊기면 알림 (설정 › 알림 카드와 마법사가 함께 씀) */
+@Composable
+private fun SilenceBody(ctx: MainActivity) {
+    val p = LocalPal.current
+    Text("⏰ " + stringResource(R.string.silence), fontSize = 15.sp, color = p.text)
+    Text(stringResource(R.string.silence_d), fontSize = 12.sp, color = p.sub)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (m in listOf(0, 30, 60, 120, 240)) FilterChip(selected = Work.silence == m, onClick = { Work.saveSilence(ctx, m) },
+            label = { Text(when { m == 0 -> stringResource(R.string.off); m < 60 -> stringResource(R.string.dur_m, m); else -> stringResource(R.string.hours, m / 60) }) },
+            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = p.selBg, selectedLabelColor = p.selText))
     }
 }
 
@@ -328,6 +413,10 @@ private fun SettingsCard(ctx: MainActivity, scope: kotlinx.coroutines.CoroutineS
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = p.border)
             // 방해 금지 시간: 알림은 받아서 목록에 남기되 소리 · 진동 없이
             QuietBody(ctx)
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = p.border)
+            SilenceBody(ctx)
+            Toggle(stringResource(R.string.daily), Work.daily, stringResource(R.string.daily_d)) { Work.saveDaily(ctx, on = it) }
+            if (Work.daily) NowButton(stringResource(R.string.daily_at, hm(Work.dailyAt))) { pickTime(ctx, Work.dailyAt) { Work.saveDaily(ctx, at = it) } }
             NowButton(stringResource(R.string.channel_btn)) {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }
             }
@@ -358,7 +447,7 @@ private fun SettingsCard(ctx: MainActivity, scope: kotlinx.coroutines.CoroutineS
         if (Store.paired) NowCard(stringResource(R.string.conn), stringResource(R.string.pc_label, Store.pcName)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NowButton(stringResource(R.string.test_phone)) { scope.launch { selfTest(ctx) } }
-                NowButton(stringResource(R.string.unpair), danger = true) { Store.unpair(); ListenService.stop(ctx) }
+                NowButton(stringResource(R.string.unpair), danger = true) { Store.unpair(); Work.forget(ctx); ListenService.stop(ctx) }
             }
             Text(stringResource(R.string.other_pc), fontSize = 13.sp, color = p.sub, modifier = Modifier.padding(top = 4.dp))
             PairButtons(ctx)
@@ -595,7 +684,7 @@ private fun AlertCard(ctx: MainActivity, a: Alert) {
     var open by remember { mutableStateOf(false) }
     val p = LocalPal.current
     // 종류 표시는 왼쪽 점 하나만 (바탕은 무채색 카드 그대로)
-    val dot = when (a.kind) { "ask", "input" -> p.warn; "usage" -> p.danger; "reset" -> p.sub; else -> p.accent }
+    val dot = when (a.kind) { "ask", "input", "stop" -> p.warn; "usage" -> p.danger; "reset" -> p.sub; else -> p.accent }
     Surface(Modifier.fillMaxWidth().animateContentSize().clip(CardShape).clickable { open = !open }, shape = CardShape, color = p.surface,
         border = if (p.dark) null else androidx.compose.foundation.BorderStroke(1.dp, p.border)) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -672,9 +761,10 @@ private fun QuietBody(ctx: MainActivity) {
     if (Store.quiet) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NowButton(stringResource(R.string.quiet_from, hm(Store.quietFrom))) { pickTime(ctx, Store.quietFrom) { Store.saveQuiet(from = it) } }
-            NowButton(stringResource(R.string.quiet_to, hm(Store.quietTo))) { pickTime(ctx, Store.quietTo) { Store.saveQuiet(to = it) } }
+            NowButton(stringResource(R.string.quiet_to, hm(Store.quietTo))) { pickTime(ctx, Store.quietTo) { Store.saveQuiet(to = it); Work.schedule(ctx) } }
         }
         Toggle(stringResource(R.string.quiet_ask), Store.quietAllowAsk) { Store.saveQuiet(allowAsk = it) }
+        Toggle(stringResource(R.string.bundle), Work.bundleOn, stringResource(R.string.bundle_d)) { Work.saveBundle(it) }
     }
 }
 
@@ -758,6 +848,7 @@ private fun SetupWizard(ctx: MainActivity) {
                                 Text(stringResource(R.string.alerts_pc_note), fontSize = 12.sp, color = p.sub)
                             }
                             NowCard(stringResource(R.string.wiz_quiet_t), stringResource(R.string.wiz_quiet_d)) { QuietBody(ctx) }
+                            NowCard { SilenceBody(ctx) }
                             NowCard(stringResource(R.string.update)) { Toggle(stringResource(R.string.update_daily), UpdateCheck.auto) { UpdateCheck.changeAuto(it) } }
                         }
                         3 -> NowCard {

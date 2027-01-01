@@ -27,6 +27,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.PingMen"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="${cleartext}"
         android:allowBackup="false">
 
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
@@ -58,6 +59,7 @@
         </receiver>
         <receiver android:name=".ResetReceiver" android:exported="false" />
         <receiver android:name=".NagReceiver" android:exported="false" />
+        <receiver android:name=".WorkReceiver" android:exported="false" />
 
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
         <provider

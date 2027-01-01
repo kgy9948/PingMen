@@ -1,7 +1,7 @@
 // 처음 설정 마법사 (처음 켤 때 한 번 · 정보 · 업데이트 › '처음 설정 다시')
 //   ① 모양(테마) → ② 실행 방식(설치형 · 포터블 · DeckNow) → ③ 알림 규칙 → ④ 폰 연결(QR · 중계 서버) → ⑤ 업데이트 · 실험실 → ⑥ 끝(요약 · 테스트)
 //   바꾼 값은 바로 설정(_cfg)에 들어가고 창을 닫을 때 저장. 실행 방식은 '시작하기'를 눌렀을 때만 적용 (건너뛰면 아무것도 설치하지 않음)
-//   글은 Windows 표시 언어를 따라 한국어 · 영어. Enter = 다음, Esc = 건너뛰기
+//   글은 언어 설정(기본: Windows 표시 언어)을 따라 한국어 · 영어. Enter = 다음, Esc = 건너뛰기
 using System.Drawing;
 using ClaNotiNow.Core;
 using QRCoder;
@@ -10,7 +10,7 @@ namespace ClaNotiNow;
 
 public sealed class SetupForm : Form
 {
-    public static readonly bool En = !System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
+    static bool En => Say.En;
     static string T(string ko, string en) => En ? en : ko;
     const int W = 640;
 
@@ -34,7 +34,7 @@ public sealed class SetupForm : Form
     // ② 실행 방식
     (string mode, Radio rb)[] _modes;
     // ③ 규칙
-    Radio _all, _each; Switch _perm, _content, _usage, _allDone;
+    Radio _all, _each; Switch _perm, _stop, _live, _content, _usage, _allDone;
     readonly NumericUpDown _min = new() { Minimum = 0, Maximum = 3600, Width = 80, BorderStyle = BorderStyle.FixedSingle };
     // ④ 폰 연결
     readonly PictureBox _qr = new() { SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White, Dock = DockStyle.Fill };
@@ -161,7 +161,6 @@ public sealed class SetupForm : Form
         };
         _tileLight.Click += (_, _) => { _cfg.Theme = "light"; Show(); };
         _tileDark.Click += (_, _) => { _cfg.Theme = "dark"; Show(); };
-        if (En) Card(page).Add(Ui.Sub("This setup follows the Windows display language. The main settings window is in Korean for now; the phone app has a full English UI."));
         Fit(page);
     }
 
@@ -209,6 +208,10 @@ public sealed class SetupForm : Form
         var c2 = Card(page, T("그 밖의 알림", "Other alerts"));
         _perm = c2.Add(new Switch(T("권한 확인을 기다릴 때도 알림", "Alert when waiting for permission"), T("명령 실행 허락을 기다릴 때", "When Claude waits for you to allow a command")));
         _usage = c2.Add(new Switch(T("사용량 경고", "Usage warnings"), T("5시간 · 주간 사용량이 80 · 90 · 99 · 100% 를 넘을 때 (터미널 Claude Code 의 statusline 으로 받음)", "When 5-hour or weekly usage passes 80 · 90 · 99 · 100% (from Claude Code's statusline in a terminal)")));
+        _stop = c2.Add(new Switch(T("중간에 멈췄을 때도 알림", "Alert when work stops midway"), T("사용 한도 · 로그인 · 서버 오류로 끝까지 하지 못했을 때", "When a usage limit, sign-in or server error ends the work early")));
+        _live = c2.Add(new Switch(T("지금 하는 일을 폰에서 보기", "See current work on the phone"), T("일을 시작하고 마칠 때 조용한 소식을 더 보냅니다", "Sends a silent update when work starts and ends")));
+        _stop.Checked = r.StopAlerts; _stop.CheckedChanged += (_, _) => r.StopAlerts = _stop.Checked;
+        _live.Checked = r.Live; _live.CheckedChanged += (_, _) => r.Live = _live.Checked;
         _content = c2.Add(new Switch(T("요약 · 질문 내용을 알림에 넣기", "Include summaries and questions"), T("끄면 세션 이름과 종류만 보냅니다 (내용은 늘 암호화)", "Off sends only the session name and kind (content is always encrypted)")));
         _all.Checked = r.Mode != "each"; _each.Checked = r.Mode == "each";
         _min.Value = Math.Clamp(r.MinSeconds, 0, 3600);
@@ -299,7 +302,7 @@ public sealed class SetupForm : Form
         send.Click += async (_, _) =>
         {
             send.Enabled = false; _testResult.Text = T("보내는 중…", "Sending…");
-            try { string r = await Relay.SendAsync(Program.TestAlert(), _cfg); Log.Write("test  " + r + " (처음 설정)"); _testResult.Text = r == "보냄" ? T("보냈습니다. 폰에 곧 도착합니다.", "Sent. It should arrive on the phone shortly.") : r; }
+            try { var r = await Relay.SendAsync(Program.TestAlert(), _cfg); Log.Write("test  " + r.Text); _testResult.Text = r.Ok ? T("보냈습니다. 폰에 곧 도착합니다.", "Sent. It should arrive on the phone shortly.") : r.Text; }
             catch (Exception ex) { _testResult.Text = T("보내지 못했습니다: ", "Could not send: ") + ex.Message; }
             finally { send.Enabled = true; }
         };

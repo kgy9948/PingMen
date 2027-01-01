@@ -1,5 +1,5 @@
 // 업데이트: 확인 · 받기 · 창은 UpdateCore.cs (앱 안에서 끝남). 여기는 하루 한 번 확인 표시와 교체 시작.
-//   새 ClaNotiNow.exe 를 "apply-update" 로 실행하면 이 창이 닫히길 기다렸다가 지금 실행 파일과 후크 설치 위치를 덮어쓰고 다시 연다 (Program.ApplyUpdate).
+//   새 PingMen.exe 를 "apply-update" 로 실행하면 이 창이 닫히길 기다렸다가 지금 실행 파일과 후크 설치 위치를 덮어쓰고 다시 연다 (Program.ApplyUpdate).
 using System.Diagnostics;
 
 namespace ClaNotiNow;

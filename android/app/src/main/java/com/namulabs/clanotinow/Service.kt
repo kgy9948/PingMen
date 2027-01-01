@@ -76,9 +76,9 @@ class ListenService : Service() {
                     Store.connected = true; Store.status = Store.s(R.string.st_ok); wait = 2_000L
                     val src = res.body!!.source()
                     while (currentCoroutineContext().isActive) {
-                        val line = src.readUtf8Line() ?: break
+                        val line = try { src.readUtf8LineStrict(Guard.MAX_LINE) } catch (_: java.io.EOFException) { if (src.exhausted()) break; throw java.io.IOException("line") }   // 줄이 끝없이 이어지면 끊음
                         if (line.isBlank()) continue
-                        handle(JSONObject(line))
+                        handle(Guard.json(line))
                     }
                 }
             } catch (e: CancellationException) { throw e }
@@ -93,10 +93,11 @@ class ListenService : Service() {
         if (ev.optString("event") in setOf("open", "keepalive")) scope.launch { runCatching { UpdateCheck.autoCheck(this@ListenService, fromService = true) } }
         if (ev.optString("event") != "message") return
         val id = ev.optString("id")
-        val key = Store.key ?: return
-        val a = try { Alert(Crypto.open(ev.optString("message"), key)) } catch (_: Exception) { Store.lastId = id; return }   // 다른 키 · 깨진 메시지는 건너뜀
+        val key = Store.key ?: return; val msg = ev.optString("message")
+        val a = try { Alert(Crypto.open(msg, key)) } catch (_: Exception) { Store.lastId = id; return }   // 다른 키 · 깨진 메시지는 건너뜀
         Store.lastId = id
-        Notifier.receive(this, a)
+        if (!Store.fresh(msg)) return
+        Notifier.receive(this, a, ev.optLong("time") * 1000)
     }
 
     override fun onDestroy() {
@@ -124,7 +125,8 @@ class ListenService : Service() {
 
 object Notifier {
     const val CH_SERVICE = "service"
-    private const val CH_DONE = "done"
+    const val CH_DONE = "done"
+    const val CH_DAY = "day"
     const val CH_ASK = "ask"
     private const val CH_USAGE = "usage"
     private const val CH_RESET = "reset"
@@ -137,6 +139,7 @@ object Notifier {
             ch(CH_ASK, R.string.ch_ask, NotificationManager.IMPORTANCE_HIGH, R.string.ch_ask_d),
             ch(CH_USAGE, R.string.ch_usage, NotificationManager.IMPORTANCE_HIGH, R.string.ch_usage_d),
             ch(CH_RESET, R.string.ch_reset, NotificationManager.IMPORTANCE_DEFAULT, R.string.ch_reset_d),
+            ch(CH_DAY, R.string.ch_day, NotificationManager.IMPORTANCE_DEFAULT, R.string.ch_day_d),
             ch(CH_SERVICE, R.string.ch_service, NotificationManager.IMPORTANCE_MIN, R.string.ch_service_d).apply { setShowBadge(false) },
         ))
     }
@@ -163,12 +166,15 @@ object Notifier {
         Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     /** PC 에서 온 알림 처리: 기록 · 알림 · 사용량 갱신과 초기화 알람 */
-    fun receive(ctx: Context, a: Alert) {
+    fun receive(ctx: Context, a: Alert, server: Long = 0) {
         a.usage?.let { Store.saveUsage(it); ResetAlarm.schedule(ctx); ListenService.refresh(ctx) }
-        if (a.kind == "sync") return
+        a.json.optJSONObject("day")?.let { Work.day(it) }
+        a.json.optJSONArray("live")?.let { Work.live(ctx, it, a.sent, server) }
+        if (a.kind == "sync" || Store.has(a)) return
         Store.add(a)
-        val ch = when (a.kind) { "ask", "input" -> CH_ASK; "usage" -> CH_USAGE; else -> CH_DONE }
-        val silent = silentFor(ch)
+        val ch = when (a.kind) { "ask", "input", "stop" -> CH_ASK; "usage" -> CH_USAGE; else -> CH_DONE }
+        val silent = silentFor(ch) || System.currentTimeMillis() - a.sent > Guard.KEEP
+        if (silentFor(ch) && Work.bundleOn) { clearAnswered(ctx, a); Work.bundle(ctx, a); return }
         clearAnswered(ctx, a)
         show(ctx, if (ch == CH_ASK) SysLabs.askChannel(ctx, CH_ASK) else ch, a.title, a.body, a.expanded(), notifId(a), silent)
         if (!silent && Store.lab("tts")) Speaker.say(ctx, a.title)
@@ -281,7 +287,7 @@ class ResetReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         ListenService.start(ctx)
-        ResetAlarm.schedule(ctx)
+        ResetAlarm.schedule(ctx); Work.schedule(ctx)
     }
 }
 

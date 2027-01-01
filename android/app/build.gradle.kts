@@ -13,8 +13,12 @@ android {
         applicationId = "com.namulabs.clanotinow"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.9.1"
+        versionCode = 15
+        versionName = "1.10.0"
+        // 시험용 빌드(-PtestBase=http://10.0.2.2:…)에서만 바뀜. 배포판은 빈칸: 업데이트는 GitHub 만, 중계 서버는 https 만
+        val test = (findProperty("testBase") as String?) ?: ""
+        buildConfigField("String", "TEST_BASE", "\"$test\"")
+        manifestPlaceholders["cleartext"] = test.isNotEmpty().toString()
     }
     // 배포 키: android/signing/keystore.properties + release.jks (저장소에 넣지 말 것). 없으면 debug 키
     val ksFile = rootProject.file("signing/keystore.properties")
@@ -29,6 +33,7 @@ android {
     }
     buildTypes {
         release {
+            isDebuggable = ((findProperty("testBase") as String?) ?: "").isNotEmpty()
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -40,7 +45,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 dependencies {
@@ -58,4 +63,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // QR 찍기: Google Play 서비스의 코드 스캐너 (카메라 권한 없이). Play 서비스가 없으면 '코드 붙여넣기'로
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

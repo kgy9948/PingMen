@@ -13,7 +13,7 @@
     <RootNamespace>ClaNotiNow</RootNamespace>
     <Product>PingMen</Product>
     <AssemblyTitle>PingMen</AssemblyTitle>
-    <Version>1.9.1</Version>
+    <Version>1.10.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -21,6 +21,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <TieredPGO>false</TieredPGO>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
     <NoWarn>CA1416;WFO1000;WFO5001</NoWarn>
   </PropertyGroup>

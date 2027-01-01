@@ -24,7 +24,7 @@ import javax.crypto.spec.SecretKeySpec
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        Store.init(this)
+        Store.init(this); Work.init(this)
         Notifier.channels(Store.app)
     }
 }
@@ -32,13 +32,16 @@ class App : Application() {
 /** PC 에서 온 알림 한 건 (PC 의 Alert JSON 그대로) */
 data class Alert(val json: JSONObject) {
     val kind get() = json.optString("kind", "done")
-    val title get() = json.optString("title")
-    val body get() = json.optString("body")
-    val how get() = json.optString("how").ifEmpty { null }
-    val ask get() = json.optString("ask").ifEmpty { null }
-    val detail get() = json.optString("detail").ifEmpty { null }
+    private fun t(k: String) = Guard.clean(json.optString(k))
+    val title get() = t("title")
+    val body get() = t("body")
+    val how get() = t("how").ifEmpty { null }
+    val ask get() = t("ask").ifEmpty { null }
+    val detail get() = t("detail").ifEmpty { null }
     val session get() = json.optString("session").ifEmpty { null }
-    val ts get() = json.optLong("ts", System.currentTimeMillis())
+    val ts get() = json.optLong("ts")
+    /** PC 가 실제로 보낸 시각 (옛 PC 판에는 없음) */
+    val sent get() = json.optLong("sent").takeIf { it > 0 } ?: ts
     val options get() = json.optJSONArray("options").strings()
     val followups get() = json.optJSONArray("followups").strings()
     val files get() = json.optJSONArray("files").strings()
@@ -61,10 +64,10 @@ data class Alert(val json: JSONObject) {
     }.trim()
 
     /** 기록 거르기 묶음: done · ask · usage · reset */
-    val group get() = when (kind) { "ask", "input" -> "ask"; "usage" -> "usage"; "reset" -> "reset"; else -> "done" }
+    val group get() = when (kind) { "ask", "input", "stop" -> "ask"; "usage" -> "usage"; "reset" -> "reset"; else -> "done" }
 }
 
-private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }.filter { it.isNotEmpty() }
+private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { Guard.clean(optString(it)) }.filter { it.isNotEmpty() }
 
 /** PC 와 같은 형식: "cn1." + base64url(nonce12 + 암호문 + tag16), 평문은 raw deflate 로 줄인 JSON */
 object Crypto {
@@ -79,9 +82,9 @@ object Crypto {
         val packed = c.doFinal(all, 12, all.size - 12)
         val inf = Inflater(true); inf.setInput(packed)
         val out = ByteArrayOutputStream(); val buf = ByteArray(4096)
-        while (!inf.finished()) { val n = inf.inflate(buf); if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break; out.write(buf, 0, n) }
+        while (!inf.finished()) { val n = inf.inflate(buf); if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break; out.write(buf, 0, n); if (out.size() > Guard.MAX_TEXT) { inf.end(); throw IllegalArgumentException("size") } }
         inf.end()
-        return JSONObject(out.toString("UTF-8"))
+        return Guard.json(out.toString("UTF-8"))
     }
 
     fun seal(json: JSONObject, key: ByteArray): String {
@@ -185,6 +188,7 @@ object Store {
         usage = p.getString("usage", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         history.clear()
         runCatching { JSONArray(p.getString("history", "[]")).let { a -> for (i in 0 until a.length()) history.add(Alert(a.getJSONObject(i))) } }
+        history.distinctBy { it.ts to it.title }.let { if (it.size < history.size) { history.clear(); history.addAll(it) } }   // 목록 화면은 같은 것이 둘이면 멈춤
         prune()
         // 1.5.0 전부터 쓰던 사람(연결했거나 기록 · 설정이 있음)에게는 업데이트 뒤 마법사를 띄우지 않는다
         setupDone = p.getBoolean("setupDone", false)
@@ -210,18 +214,27 @@ object Store {
 
     fun saveToggles() { p.edit().putBoolean("resetFive", resetFive).putBoolean("resetWeek", resetWeek).apply() }
 
-    /** 페어링 코드: clanotinow://pair?v=1&s=<서버>&t=<토픽>&k=<키>&n=<PC 이름> */
-    fun pair(code: String): String? {
+    /** 링크로 들어온 연결 코드: 웹 페이지나 다른 앱도 이런 링크를 열 수 있으므로, 사용자가 확인하기 전에는 아무것도 바꾸지 않는다 */
+    var asking by mutableStateOf<String?>(null)
+    var askName = ""; private set
+    var askHost = ""; private set
+
+    /** save = false 면 살펴보기만 하고 asking 에 둠. 돌려주는 값 = 안 되는 까닭.
+     *  페어링 코드: clanotinow://pair?v=1&s=<서버>&t=<토픽>&k=<키>&n=<PC 이름> */
+    fun pair(code: String, save: Boolean = true): String? {
         val u = runCatching { Uri.parse(code.trim()) }.getOrNull() ?: return s(R.string.pe_read)
         if (u.scheme != "clanotinow" || u.host != "pair") return s(R.string.pe_not)
         val s = u.getQueryParameter("s") ?: return s(R.string.pe_server)
         val t = u.getQueryParameter("t") ?: return s(R.string.pe_topic)
         val k = u.getQueryParameter("k") ?: return s(R.string.pe_key)
         if (runCatching { Crypto.b64(k) }.getOrNull()?.size != 32) return s(R.string.pe_keyfmt)
-        if (!s.startsWith("https://") && !s.startsWith("http://")) return s(R.string.pe_serverfmt)
-        p.edit().putString("server", s.trimEnd('/')).putString("topic", t).putString("key", k).putString("pc", u.getQueryParameter("n") ?: "PC")
+        if (!Guard.topicOk(t)) return s(R.string.pe_topic)
+        if (!Guard.serverOk(s, BuildConfig.TEST_BASE.isNotEmpty())) return s(if (s.startsWith("http://")) R.string.pe_http else R.string.pe_serverfmt)
+        val name = Guard.clean(u.getQueryParameter("n") ?: "").replace('\n', ' ').trim().take(40).ifEmpty { "PC" }
+        if (!save) { asking = code.trim(); askName = name; askHost = Uri.parse(s).host ?: ""; return null }
+                p.edit().putString("server", s.trimEnd('/')).putString("topic", t).putString("key", k).putString("pc", name)
             .putLong("pairedAt", System.currentTimeMillis() / 1000).remove("lastId").apply()
-        server = s.trimEnd('/'); topic = t; pcName = u.getQueryParameter("n") ?: "PC"
+        server = s.trimEnd('/'); topic = t; pcName = name
         return null
     }
 
@@ -230,7 +243,16 @@ object Store {
         server = ""; topic = ""; pcName = ""
     }
 
+    /** 이미 받은 메시지면 false (중계 서버가 옛 암호문을 다시 보내도 두 번 울리지 않음) */
+    fun fresh(msg: String): Boolean {
+        val s = app0.getSharedPreferences("seen", Context.MODE_PRIVATE)
+        val l = Guard.seen(s.getString("l", "") ?: "", msg, System.currentTimeMillis()) ?: return false
+        s.edit().putString("l", l).apply(); return true
+    }
+    fun has(a: Alert) = history.any { it.ts == a.ts && it.title == a.title }
+
     fun add(a: Alert) {
+        if (has(a)) return
         history.add(0, a)
         while (history.size > 100) history.removeAt(history.size - 1)
         if (!prune()) saveHistory()
@@ -251,7 +273,7 @@ object Store {
 
     fun clearHistory() { history.clear(); p.edit().putString("history", "[]").apply() }
 
-    fun saveUsage(u: JSONObject) { usage = u; p.edit().putString("usage", u.toString()).apply() }
+    fun saveUsage(u: JSONObject) { if (u.optLong("at") < (usage?.optLong("at") ?: 0)) return; usage = u; p.edit().putString("usage", u.toString()).apply() }
 
     /** 같은 초기화를 두 번 알리지 않도록 */
     fun resetShown(key: String): Boolean = p.getBoolean("shown_$key", false)

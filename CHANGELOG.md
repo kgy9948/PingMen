@@ -1,5 +1,51 @@
 # 변경 기록 · Changelog
 
+## 1.10.0 (2027-01-02) — 지금 하는 일 · 하루 정리 · 놓치지 않는 알림 · Current work, day summary, no lost alerts
+**안전하게**
+- **업데이트는 진짜일 때만**: 받은 파일이 PingMen 의 릴리스 주소에서 왔고 릴리스의 확인 값(SHA-256)과 맞을 때만 설치합니다. 확인 값이 없으면 설치하지 않습니다 (PC · 폰). 폰은 앱 이름과 서명도 봅니다
+- **폰: 링크로 연결할 때 먼저 물어봅니다**. 전에는 웹 페이지의 링크를 누르기만 해도 다른 곳과 연결될 수 있었습니다
+- **폰**: 중계 서버가 옛 알림을 다시 보내거나 망가진 글을 보내도 두 번 울리거나 꺼지지 않습니다. 글의 방향을 뒤집는 숨은 글자는 지웁니다
+- 버그 리포트에 알림의 제목 · 내용이 들어가지 않습니다
+
+**새 기능**
+- **지금 하는 일**: 어떤 세션이 언제부터 일하는 중인지 폰 첫 화면에서 봅니다 (PC 의 알림 규칙에서 켜기)
+- **소식이 끊기면 알림**: 정한 시간이 지나도록 끝났다는 소식이 없으면 폰이 스스로 알립니다. PC 가 꺼졌거나 멈춰도 알 수 있습니다
+- **하루 정리**: 그날 마친 일 · 걸린 시간 · 고친 파일을 PC 와 폰에서 보고, 폰은 정한 시각에 알려 줍니다. 명령줄은 `PingMen.exe today`
+- **프로젝트마다 다르게**: 모두 · 질문만 · 알리지 않음
+- **조용한 묶음**: 방해 금지 시간의 알림을 한 줄로 모았다가 끝날 때 한 번 알립니다
+- **중간에 멈췄을 때 알림**: 사용 한도 · 로그인 · 서버 오류로 끝까지 하지 못하면 바로 알립니다 (Claude Code 2.1.101 이상). 이미 쓰던 분은 알림 규칙에서 켜 주세요
+- **PC 창과 알림 글이 영어로도** 나옵니다 (테마 › 언어)
+- 실험실: 지난 작업으로 끝날 때 짐작해 보기
+
+**고침**
+- 인터넷이 끊긴 사이 끝난 일의 알림이 사라지던 것. 가지고 있다가 연결되면 보냅니다 (하루까지)
+- Esc 로 멈추거나 오류로 끝나거나 닫은 세션 때문에 '모두 끝남' 알림이 몇 시간 동안 오지 않던 것
+- 질문이나 제목이 아주 길면 폰에 알림이 뜨지 않던 것
+- Claude Code 가 부를 때마다 드는 시간과 메모리를 줄였습니다 (프로세서 20 ~ 70%, 메모리 30 ~ 55%)
+
+---
+**Safer**
+- **Only genuine updates**: a download is installed only if it comes from PingMen's own release address and matches the release's SHA-256. Without that value nothing is installed (PC and phone). The phone also checks the app name and signature
+- **Phone: links ask before connecting**. Until now, tapping a link on a web page was enough to connect the phone to somebody else
+- **Phone**: a relay server that resends old alerts or sends broken data can no longer ring twice or close the app. Hidden characters that reverse text are removed
+- Bug reports no longer contain the titles or contents of alerts
+
+**New**
+- **Working now**: the phone's first screen shows which sessions are working and since when (turn it on in the alert rules on the PC)
+- **Alert me when it goes quiet**: if there is no word of an end after the time you choose, the phone alerts you on its own, even when the PC is off or stuck
+- **Day summary**: finished work, time and edited files on the PC and the phone, with an alert at a time you choose. Command line: `PingMen.exe today`
+- **Per project**: all alerts, questions only, or nothing
+- **Quiet bundle**: alerts during quiet hours are kept in one line, and you are told once at the end
+- **Alert when work stops midway**: usage limit, sign-in or server errors (Claude Code 2.1.101 or later). If you already use PingMen, turn it on in the alert rules
+- **The PC window and alert texts are also in English** (Look › Language)
+- Labs: a guess of when it will be done, from earlier work
+
+**Fixed**
+- Alerts were lost when work finished while the internet was down. They are kept for a day and sent when the connection is back
+- Sessions stopped with Esc, ended by an error or closed could hold back the "all done" alert for hours
+- Alerts with a very long question or title did not appear on the phone
+- Each call from Claude Code takes less time and memory (processor 20 to 70%, memory 30 to 55% less)
+
 ## 1.9.1 (2026-12-26) — Android 개발자 확인 안내 · Android developer verification notice
 - **Android 1.9.1**: 앱을 켜면 Google 의 'Android 개발자 확인' 제도를 알려 주는 안내가 나옵니다. 이번만 닫기 · 다음 업데이트까지 닫기 · 평생 보지 않기 중에서 고르고, 설정에서 다시 볼 수 있습니다
 - **PC**: 전원이 나가거나 다른 프로그램이 잡고 있어 설정 파일을 읽지 못해도 폰 연결과 설정을 잃지 않습니다. 설정을 나란히 하나 더 저장해 두었다가 거기서 되살립니다

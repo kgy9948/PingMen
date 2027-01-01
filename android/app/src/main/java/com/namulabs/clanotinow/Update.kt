@@ -22,10 +22,11 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * 업데이트 확인: GitHub 저장소(kgy9948/ClaNotiNow)의 최신 릴리스와 지금 버전을 비교한다.
- * 폰 APK 는 릴리스에 ClaNotiNow-<버전>.apk 로 올라간다.
+ * 업데이트 확인: GitHub 저장소(kgy9948/PingMen)의 최신 릴리스와 지금 버전을 비교한다.
+ * 폰 APK 는 릴리스에 PingMen-<버전>.apk 로 올라간다.
  *  - 하루(20시간)에 한 번 자동 확인: 앱을 열 때 + 대기 서비스가 연결될 때 (설정에서 끔)
  *    새 버전이면 앱 위에 카드, 앱이 닫혀 있으면 '업데이트' 채널 알림 한 번 (버전마다 한 번만)
+ *  - 받은 파일은 이 앱의 릴리스 주소에서 왔고 릴리스의 SHA-256 · 이 앱의 이름 · 서명과 모두 맞을 때만 설치 화면으로 넘긴다
  *  - '받아서 설치': APK 를 앱 캐시에 받아 Android 설치 화면을 연다 (처음 한 번은 '이 출처 허용' 필요)
  */
 object UpdateCheck {
@@ -34,7 +35,7 @@ object UpdateCheck {
     private const val CH_UPDATE = "update"
 
     data class Release(val tag: String = "", val version: List<Int>? = null, val url: String = "$REPO_URL/releases",
-                       val apkUrl: String? = null, val apkSize: Long = 0, val notes: String = "", val error: String? = null) {
+                       val apkUrl: String? = null, val sha: String? = null, val apkSize: Long = 0, val notes: String = "", val error: String? = null) {
         fun newerThan(current: String): Boolean {
             val v = version ?: return false
             val c = parse(current) ?: return true
@@ -78,26 +79,41 @@ object UpdateCheck {
     fun current(ctx: Context): String =
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
 
+    private val T = BuildConfig.TEST_BASE
+    private val API = if (T.isEmpty()) "https://api.github.com" else "$T/api"
+    private val SITE = (if (T.isEmpty()) "https://kgy9948.github.io" else T) + "/releases.json"
+
+    /** 릴리스 정보에 확인 값이 빠져 있으면 사이트 목록에서 같은 주소의 값을 찾음 */
+    private fun siteDigest(url: String): String? = runCatching {
+        http.newCall(Request.Builder().url(SITE).header("User-Agent", "PingMen-Android").build()).execute().use { r -> if (r.isSuccessful) Guard.siteDigest(Guard.json(r.body!!.string()), url) else null }
+    }.getOrNull()
+
+    /** 받은 APK 가 정말 이 앱의 것인지: 확인 값 · 앱 이름 · 서명. 아니면 까닭 */
+    private fun wrong(ctx: Context, f: File, sha: String): Int? {
+        if (Guard.sha256(f) != sha) return R.string.upd_bad_file
+        val pm = ctx.packageManager
+        val flag = if (Build.VERSION.SDK_INT >= 28) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") android.content.pm.PackageManager.GET_SIGNATURES
+        fun certs(i: android.content.pm.PackageInfo?) = (if (Build.VERSION.SDK_INT >= 28) i?.signingInfo?.apkContentsSigners else @Suppress("DEPRECATION") i?.signatures)?.map { it.toCharsString() }?.toSet().orEmpty()
+        val got = pm.getPackageArchiveInfo(f.path, flag) ?: return R.string.upd_bad_file
+        val mine = certs(pm.getPackageInfo(ctx.packageName, flag)); val its = certs(got)
+        return if (got.packageName != ctx.packageName || its.isNotEmpty() && its != mine) R.string.upd_bad_file else null
+    }
+
     private val http by lazy { OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build() }
 
     suspend fun latest(current: String): Release = withContext(Dispatchers.IO) {
         val r = try {
-            val req = Request.Builder().url("https://api.github.com/repos/$REPO/releases/latest")
+            val req = Request.Builder().url("$API/repos/$REPO/releases/latest")
                 .header("Accept", "application/vnd.github+json").header("User-Agent", "PingMen-Android/$current").build()
             http.newCall(req).execute().use { r ->
                 if (r.code == 404) return@use Release(error = Store.s(R.string.upd_no_release))
                 if (r.code == 403) return@use Release(error = Store.s(R.string.upd_rate))
                 if (!r.isSuccessful) return@use Release(error = "HTTP ${r.code}")
-                val j = JSONObject(r.body?.string() ?: "{}")
+                val j = Guard.json(r.body?.string() ?: "{}")
                 val tag = j.optString("tag_name")
-                var apk: String? = null; var size = 0L
-                val assets = j.optJSONArray("assets")
-                if (assets != null) for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    if (a.optString("name").endsWith(".apk", true)) { apk = a.optString("browser_download_url"); size = a.optLong("size") }
-                }
+                val a = Guard.apk(j.optJSONArray("assets"))
                 val v = parse(tag)
-                Release(tag = tag, version = v, url = j.optString("html_url").ifEmpty { "$REPO_URL/releases" }, apkUrl = apk, apkSize = size,
+                Release(tag = tag, version = v, url = j.optString("html_url").ifEmpty { "$REPO_URL/releases" }, apkUrl = a?.optString("browser_download_url"), sha = Guard.digest(a?.optString("digest")), apkSize = a?.optLong("size") ?: 0,
                         notes = j.optString("body"), error = if (v == null) Store.s(R.string.upd_bad_tag, tag) else null)
             }
         } catch (e: Exception) { Release(error = e.message ?: e.javaClass.simpleName) }
@@ -141,6 +157,8 @@ object UpdateCheck {
         status = null; progress = 0
         val file = try {
             withContext(Dispatchers.IO) {
+                if (!Guard.ours(url, T)) throw java.io.IOException(ctx.getString(R.string.upd_no_proof))
+                val sha = r.sha ?: siteDigest(url) ?: throw java.io.IOException(ctx.getString(R.string.upd_no_proof))   // 확인할 값이 없으면 받지 않음
                 val dir = File(ctx.cacheDir, "update").apply { mkdirs() }
                 val f = File(dir, "PingMen-${r.versionText}.apk")
                 val part = File(dir, f.name + ".part")
@@ -161,6 +179,7 @@ object UpdateCheck {
                     }
                     if (total > 0 && done != total) throw java.io.IOException(ctx.getString(R.string.upd_size, done, total))
                 }
+                wrong(ctx, part, sha)?.let { part.delete(); throw java.io.IOException(ctx.getString(it)) }
                 f.delete(); if (!part.renameTo(f)) throw java.io.IOException(ctx.getString(R.string.upd_save))
                 f
             }

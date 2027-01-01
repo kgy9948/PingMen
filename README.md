@@ -15,7 +15,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?logo=kotlin&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Made with Claude](https://img.shields.io/badge/made%20with-Claude%20Code-D97757)
-![Version](https://img.shields.io/badge/version-1.9.1-orange)
+![Version](https://img.shields.io/badge/version-1.10.0-orange)
 
 **[🌐 웹사이트](https://kgy9948.github.io/PingMen/)** · **[⬇ 다운로드](https://github.com/kgy9948/PingMen/releases/latest)**
 
@@ -44,24 +44,29 @@ PC 에는 **PingMen.exe**, 폰에는 **PingMen 앱**을 설치하고 QR 을 한 
 | ❓ **답이 필요할 때** | Claude 가 질문하거나(선택지 포함) 계획 승인을 기다리면 **다른 세션이 돌고 있어도 바로** |
 | ⏳ **권한 확인 대기** | 명령 실행 허락을 기다리고 있을 때 |
 | ➕ **후속 작업** | Claude 가 제안한 후속 작업 · 남은 질문을 함께 표시 |
+| ⚠️ **중간에 멈췄을 때** | 사용 한도 · 로그인 · 서버 오류로 끝까지 하지 못하면 바로 |
+| 🟢 **지금 하는 일** | 어떤 세션이 언제부터 일하는 중인지 폰 첫 화면에. **소식이 끊기면** (정한 시간이 지나도록 끝났다는 말이 없으면) 폰이 스스로 알림: PC 가 꺼졌거나 멈춰도 알 수 있음 |
+| 📅 **하루 정리** | 그날 마친 일 · 걸린 시간 · 고친 파일 · 실행한 명령. PC 와 폰에서 이레치를 보고, 폰은 정한 시각에 한 번 알림. 명령줄은 `PingMen.exe today --json` |
+| 🗂️ **프로젝트마다** | 작업 폴더마다 모두 · 질문만 · 알리지 않음 |
+| 📮 **놓치지 않음** | 인터넷이 끊긴 사이 끝난 일은 가지고 있다가 연결되면 보냄 (하루까지) |
 | 🟠🔴 **사용량 경고** | 5시간 · 주간 사용량이 **80%(주황) · 90%(빨강) · 99% · 100%** 를 넘을 때 한 번씩 |
 | 📊 **사용량 보기** | PC 창 · 옆 메뉴와 폰 앱에서 지금 5시간 · 주간 사용량과 초기화까지 남은 시간 (터미널 Claude Code 의 statusline 으로 받음) |
 | 🔄🎉 **초기화 알림** | **5시간 한도 초기화**, **주간 한도 완전 초기화** 시각에 폰이 직접 알림 (PC 가 꺼져 있어도) |
 | 🔒 **종단간 암호화** | 알림은 PC 에서 AES-256-GCM 으로 암호화되어 중계 서버를 거쳐 폰에서만 풀립니다 |
-| ⬆️ **업데이트 확인** | PC 창과 폰 앱이 하루 한 번 GitHub 최신 릴리스를 확인하고, 새 버전이면 **받아서 설치**까지 한 번에 |
+| ⬆️ **업데이트 확인** | PC 창과 폰 앱이 하루 한 번 GitHub 최신 릴리스를 확인하고, 새 버전이면 **받아서 설치**까지 한 번에. 이 저장소의 릴리스에서 왔고 확인 값(SHA-256)이 맞는 파일만 설치 |
 | 🧳 **실행 방식 선택** | **설치형**(시작 메뉴 · '설정 › 앱'에서 제거) · **포터블**(exe 폴더에 설정) · **TapDeck 플러그인** 중에서 고르고, 언제든 바꿀 수 있음 (폰은 다시 연결하지 않아도 됨) |
 | 🌗 **Now 앱과 같은 모양** | Rewynd · TapDeck 과 같은 심플 라이트 · 심플 다크 (왼쪽 메뉴 · 카드 · 토글). 시스템 테마 따라가기 또는 고정, PC 와 폰 모두 |
-| 🪶 **가벼움** | PC 쪽은 상주 프로그램 없음 (Claude Code 가 부를 때만 0.5초 실행). 폰은 연결 하나만 유지 |
+| 🪶 **가벼움** | PC 쪽은 상주 프로그램 없음 (Claude Code 가 부를 때만 0.2 ~ 0.5초 실행). 폰은 연결 하나만 유지 |
 | 🐞 **버그 리포트 · 문의 · 후원** | PC 설정 창에서 개인정보를 가린 로그 ZIP 과 요약 메일을 만들고, 이메일 · X · 후원으로 바로 갑니다 |
-| 🌙 **방해 금지 시간** | 폰 앱에서 시간대를 정하면 그 사이 알림은 소리 · 진동 없이 받아 목록에만 남김 (질문 · 권한 확인은 그대로 울리게 할 수 있음) |
+| 🌙 **방해 금지 시간** | 폰 앱에서 시간대를 정하면 그 사이 알림은 소리 · 진동 없이 받아 목록에만 남김 (질문 · 권한 확인은 그대로 울리게 할 수 있음). 한 줄로 묶어 두었다가 끝날 때 몇 개가 왔는지 한 번만 알릴 수도 있음 |
 | 🔎 **알림 기록 거르기 · 검색** | 완료 · 질문 · 사용량 · 초기화로 거르고 글자로 찾기. 펼친 알림은 복사 · 공유 · 하나만 지우기 |
-| 🌐 **폰 앱 영어** | 폰 앱 화면이 기기 언어를 따라 한국어 · 영어로 (PC 가 보낸 요약 내용은 그대로) |
+| 🌐 **한국어 · 영어** | PC 창 · 알림 글 · 폰 앱 모두 (Claude 가 쓴 요약은 그대로) |
 | ✨ **처음 설정** | PC 와 폰 모두 처음 켤 때 6단계 안내: 테마 · 언어 · 실행 방식 · 알림 권한 · 알림 규칙 · 방해 금지 시간 · 폰 연결 · 실험실. 모두 건너뛰기 가능, 설정에서 '처음 설정 다시' |
 | 🧪 **실험실** | 폰 설정 맨 아래: 알림 소리 내어 읽기 · 대기 표시에 사용량 · 답 안 한 질문 다시 알리기 · 오래된 알림 자동 지우기 · 잠금 화면에서 내용 숨기기 · 답한 질문 알림 치우기, ⚙ 시스템 튜닝: 질문은 방해 금지 모드도 뚫기 · 모바일 데이터 항상 켜 두기 (모두 기본 꺼짐, ⚙ 은 켤 때 경고 · 원래 값 백업, '모두 되돌리기') |
 
 <table><tr>
 <td><img src="docs/images/phone_app.png" width="300" alt="폰 앱"></td>
-<td><img src="docs/images/pc_window.png" width="520" alt="PC 설정 창"></td>
+<td><img src="docs/images/pc_window.png" width="520" alt="PC 설정 창"><br><img src="docs/images/pc_day.png" width="520" alt="하루 정리"></td>
 </tr></table>
 
 ## 🔧 작동 방식
@@ -111,6 +116,8 @@ Claude Code ── 후크(Stop · UserPromptSubmit · Notification · SessionEnd
 - 알림 내용(세션 제목 · 요약 · 질문 · 파일 이름)은 **PC 에서 암호화**되고, 키는 PC 와 QR 을 찍은 폰에만 있습니다. 중계 서버(기본 [ntfy.sh](https://ntfy.sh))는 무작위 토픽 이름과 암호문만 봅니다.
 - 중계 서버는 PC 창에서 바꿀 수 있습니다 (직접 운영하는 ntfy 서버 등).
 - **요약 · 질문 내용을 알림에 넣기**를 끄면 제목만 보냅니다.
+- **하루 정리**의 장부(세션 제목 · 시간)는 이 PC 에만 있고, 폰에는 하루 합계만 암호화해 보냅니다.
+- 폰은 링크로 들어온 연결을 확인 없이 받지 않고, 중계 서버가 옛 암호문을 다시 보내도 한 번만 알립니다.
 - 계정 정보 · 토큰은 읽지 않습니다. 사용량은 Claude Code 가 statusline 에 넘겨주는 값만 씁니다.
 - QR 이 다른 사람에게 보였다면 **새 키 만들기**로 바꾸세요.
 
@@ -129,11 +136,13 @@ cd android; .\gradlew.bat assembleRelease
 | 폴더 | 내용 |
 |---|---|
 | `pc/src/Core.cs` | 후크 입력 · transcript 요약 · 세션 추적 · 사용량 판단 (TapDeck 플러그인과 같은 파일) |
+| `pc/src/Ledger.cs` · `Outbox.cs` | 하루 정리의 장부 · 못 보낸 알림 다시 보내기 |
 | `pc/src/Relay.cs` | 압축 · AES-256-GCM · 중계 서버 전송 |
 | `pc/src/SetupForm.cs` | 처음 설정 마법사 (6단계, 한국어 · 영어) |
 | `pc/src/RunMode.cs` | 실행 방식 (설치형 · 포터블 · TapDeck 플러그인) 전환 · 제거 |
 | `pc/src/Updater.cs` | GitHub 최신 릴리스 확인 · 새 실행 파일 받기 (교체는 `apply-update`) |
 | `pc/src/HookSetup.cs` | `~/.claude/settings.json` 후크 · statusline 설치/제거 (백업) |
+| `pc/tests/` | 시험: `python t_pc.py <PingMen.exe>` · `dotnet run --project Unit` (가짜 중계 서버, 진짜 설정은 쓰지 않음) |
 | `android/` | 폰 앱 (Compose, 연결 유지 서비스, 초기화 알람) |
 
 ---
@@ -146,10 +155,14 @@ cd android; .\gradlew.bat assembleRelease
 - **All sessions done**: with several sessions running, one combined notification when the last one finishes (or one per session).
 - **Questions right away**: AskUserQuestion, plan approval and permission prompts, plus suggested follow-up tasks.
 - **Usage**: alerts at 80% (orange), 90% (red), 99% and 100% of the 5-hour and weekly limits, and when each limit resets (the phone schedules these itself, so they arrive even if the PC is off).
+- **Working now and silence alert (1.10.0)**: see which sessions are working and since when; if there is no word of an end after the time you choose, the phone alerts you on its own, even when the PC is off or stuck.
+- **Day summary (1.10.0)**: finished work, time, files and commands per day on both sides, an alert at a time you choose, and `PingMen.exe today --json`.
+- **Nothing lost (1.10.0)**: alerts that could not be sent are kept for a day and sent when the connection is back; you also hear when work stops midway because of a usage limit or an error.
+- **Per-project rules and quiet bundle (1.10.0)**: all, questions only or nothing per work folder; alerts during quiet hours can be kept in one line until the end.
 - **End-to-end encrypted**: AES-256-GCM on the PC, relayed through a secret ntfy topic, decrypted only on the phone.
 - **Install, portable or TapDeck plugin**: pick how the PC side runs and switch any time without re-pairing the phone.
 - **Same look as the other Now apps**: the simple light and simple dark themes of Rewynd and TapDeck (sidebar, cards, toggle switches), following the system theme or pinned, on the PC and the phone.
-- **Update check**: both the PC window and the phone app check the latest GitHub release once a day and can download and install it.
+- **Update check**: both the PC window and the phone app check the latest GitHub release once a day and can download and install it. Only a file from this repository's release that matches its SHA-256 is installed.
 - **Phone app (1.3.0)**: English UI (follows the device language), quiet hours (alerts arrive silently and stay in the list; questions can still ring), filter and search the alert list, copy · share · delete a single alert, bug report · email · X · support buttons.
 - **First-run setup (1.5.0)**: a skippable 6-step guide on both the PC and the phone (theme, language, run mode, notification permission, alert rules, quiet hours, pairing, labs); reopen it from Settings.
 - **Labs** (phone, all off by default): read alerts aloud, usage in the waiting notification, remind unanswered questions every 5 minutes (up to 3 times), auto-delete alerts older than 7 days, hide content on the lock screen, clear answered question alerts; ⚙ system tuning: questions break through Do Not Disturb, keep mobile data always on (warning on enable, original value backed up, *Revert all* button).

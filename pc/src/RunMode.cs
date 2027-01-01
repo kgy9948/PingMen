@@ -8,6 +8,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Text.Json.Nodes;
+using ClaNotiNow.Core;
 using Microsoft.Win32;
 
 namespace ClaNotiNow;
@@ -20,7 +21,7 @@ public static class RunMode
 
     public static string Label(string m) => m switch
     {
-        Installed => "설치형", Portable => "포터블", DeckNow => "TapDeck 플러그인", _ => "아직 고르지 않음",
+        Installed => Say.T("설치형", "Installed"), Portable => Say.T("포터블", "Portable"), DeckNow => Say.T("TapDeck 플러그인", "TapDeck plugin"), _ => Say.T("아직 고르지 않음", "not chosen yet"),
     };
 
     /// <summary>지금 실행 방식. 포터블 폴더면 포터블, 아니면 설정에 적힌 방식 (없으면 후크 상태로 짐작)</summary>
@@ -54,10 +55,10 @@ public static class RunMode
             if (!m.Success) return;
             string was = Path.GetFullPath(m.Groups[1].Value), now = Path.Combine(Path.GetDirectoryName(was)!, "PingMen.exe");
             if (!Path.GetFileName(was).Equals("ClaNotiNow.exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(now)) return;
-            HookSetup.Install(Quote(now) + " hook", Program.Marker, HookSetup.StatusLine(Program.Marker) == "ours" ? Quote(now) + " statusline" : null);
-            Log.Write("후크를 새 이름의 exe 로 바꿈 · " + now);
+            HookSetup.Install(Quote(now) + " hook", Program.Marker, HookSetup.StatusLine(Program.Marker) == "ours" ? Quote(now) + " statusline" : null, extra: HookSetup.HasExtra(Program.Marker));
+            Log.Write(Say.T("후크를 새 이름의 exe 로 바꿈 · ", "Hooks now use the exe with the new name · ") + now);
         }
-        catch (Exception ex) { Log.Write("옛 이름 이어받기 오류 " + ex.Message); }
+        catch (Exception ex) { Log.Write(Say.T("옛 이름 이어받기 오류 ", "Taking over from the old name failed: ") + ex.Message); }
     }
     /// <summary>옛 이름의 exe 를 아직 남겨 둘까: 새 버전의 사본으로 놓인 지 7일이 안 됐거나 (열려 있는 세션이 부름) 후크가 아직 그것을 부름</summary>
     public static bool OldExeInUse()
@@ -74,10 +75,10 @@ public static class RunMode
     static string Quote(string exe) => $"\"{exe.Replace('\\', '/')}\"";
 
     /// <summary>ClaNotiNow 후크를 exe 에 걸고, DeckNow 후크는 뗀다. settings.json 백업 경로를 돌려줌</summary>
-    static string HookTo(string exe)
+    static string HookTo(string exe, Config c)
     {
         HookSetup.Uninstall(DeckMarker);
-        return HookSetup.Install(Quote(exe) + " hook", Program.Marker, Quote(exe) + " statusline");
+        return HookSetup.Install(Quote(exe) + " hook", Program.Marker, Quote(exe) + " statusline", extra: c.Rules.StopAlerts);
     }
 
     // ── 설치형 ──
@@ -90,25 +91,34 @@ public static class RunMode
         }
         bool wasPortable = Config.IsPortable;
         c.Mode = Installed;
+        if (wasPortable) CarryTurns(Config.ExeDir, Config.LocalStateDir);
         c.SaveTo(Config.AppDataDir);
         if (wasPortable) RemovePortableFiles(Config.ExeDir);
         CreateShortcut();
         RegisterUninstall();
-        string backup = HookTo(Program.InstallPath);
-        Log.Write("실행 방식: 설치형 · " + Program.InstallPath);
+        string backup = HookTo(Program.InstallPath, c);
+        Log.Write(Say.T("실행 방식: 설치형 · ", "Runs as: installed · ") + Program.InstallPath);
         return backup;
+    }
+
+    /// <summary>하루 정리의 장부도 새 자리로</summary>
+    static void CarryTurns(string from, string to)
+    {
+        try { string f = Path.Combine(from, "turns.jsonl"); if (File.Exists(f)) { Directory.CreateDirectory(to); File.Copy(f, Path.Combine(to, "turns.jsonl"), true); } }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Write("turns: " + ex.Message); }
     }
 
     // ── 포터블 ──
     public static string ToPortable(Config c)
     {
         if (RunningFromInstallPath)
-            throw new InvalidOperationException("설치 폴더에서는 포터블로 바꿀 수 없습니다. PingMen.exe 를 원하는 폴더에 복사해 그 파일을 실행한 뒤 다시 고르세요.");
+            throw new InvalidOperationException(Say.T("설치 폴더에서는 포터블로 바꿀 수 없습니다. PingMen.exe 를 원하는 폴더에 복사해 그 파일을 실행한 뒤 다시 고르세요.", "The installed copy can't become portable. Copy PingMen.exe to the folder you want, run that one and choose again."));
         c.Mode = Portable;
+        if (!Config.IsPortable) CarryTurns(Config.LocalStateDir, Config.ExeDir);
         c.SaveTo(Config.ExeDir);
-        string backup = HookTo(HookExe(Portable));
+        string backup = HookTo(HookExe(Portable), c);
         RemoveInstalledCopy(keepAppData: false);
-        Log.Write("실행 방식: 포터블 · " + Config.ExeDir);
+        Log.Write(Say.T("실행 방식: 포터블 · ", "Runs as: portable · ") + Config.ExeDir);
         return backup;
     }
 
@@ -147,14 +157,14 @@ public static class RunMode
         string backup = HookSetup.Install($"curl -s -m 5 --data-binary @- {url}hook", DeckMarker, $"curl -s -m 3 --data-binary @- {url}statusline");
         c.Mode = DeckNow;
         c.Save();
-        Log.Write("실행 방식: TapDeck 플러그인 · " + url);
+        Log.Write(Say.T("실행 방식: TapDeck 플러그인 · ", "Runs as: TapDeck plugin · ") + url);
         return backup;
     }
 
     // ── 정리 ──
     static void RemovePortableFiles(string dir)
     {
-        foreach (var f in new[] { "config.json", "config.json.bak", "log.txt", "usage.json" })
+        foreach (var f in new[] { "config.json", "config.json.bak", "log.txt", "usage.json", "turns.jsonl", "update-check.txt" })
             try { File.Delete(Path.Combine(dir, f)); } catch { }
         try { Directory.Delete(Path.Combine(dir, "state"), true); } catch { }
     }
@@ -178,6 +188,7 @@ public static class RunMode
 
     static void CopyWithRetry(string from, string to)
     {
+        Outbox.StopWaiting();
         for (int i = 0; ; i++)
         {
             try { File.Copy(from, to, true); return; }
@@ -196,10 +207,10 @@ public static class RunMode
             lnk.TargetPath = Program.InstallPath;
             lnk.WorkingDirectory = Path.GetDirectoryName(Program.InstallPath);
             lnk.IconLocation = Program.InstallPath + ",0";
-            lnk.Description = "Claude Code 작업 완료 알림";
+            lnk.Description = Say.T("Claude Code 작업 완료 알림", "Alerts when Claude Code finishes");
             lnk.Save();
         }
-        catch (Exception ex) { Log.Write("바로가기 오류 " + ex.Message); }
+        catch (Exception ex) { Log.Write(Say.T("바로가기 오류 ", "Shortcut error: ") + ex.Message); }
     }
 
     static void RegisterUninstall()
@@ -218,13 +229,13 @@ public static class RunMode
             k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             k.SetValue("EstimatedSize", (int)(new FileInfo(Program.InstallPath).Length / 1024), RegistryValueKind.DWord);
         }
-        catch (Exception ex) { Log.Write("제거 항목 등록 오류 " + ex.Message); }
+        catch (Exception ex) { Log.Write(Say.T("제거 항목 등록 오류 ", "Could not register the uninstaller: ") + ex.Message); }
     }
 
     /// <summary>'설치된 앱'에서 제거: 후크 · 바로가기 · 제거 항목 · 설정을 지우고, 설치 폴더는 이 프로세스가 끝난 뒤 지운다</summary>
     public static void Uninstall()
     {
-        HookSetup.Uninstall(Program.Marker);
+        HookSetup.Uninstall(Program.Marker); Outbox.StopWaiting();
         RemoveInstalledCopy(keepAppData: false);
         string dir = Path.GetDirectoryName(Program.InstallPath)!;
         if (Directory.Exists(dir))

@@ -43,7 +43,7 @@ namespace NamuLabs
     {
         public Version Ver; public string Notes = "", FileUrl, FileName, Error; public long Size;
         /// <summary>파일의 SHA-256 (소문자 16진, 릴리스에 없으면 null)</summary>
-        public string Sha;
+        public string Sha, Tag;
         public string VerText => Ver?.ToString(3) ?? "";
     }
 
@@ -66,7 +66,7 @@ namespace NamuLabs
                 if (Http.DefaultRequestHeaders.UserAgent.Count == 0) Http.DefaultRequestHeaders.UserAgent.ParseAdd("NAMU.LABS-" + i.App + "/" + i.Version);
                 var j = await SiteReleases.Latest(Http, i.App).WaitAsync(TimeSpan.FromSeconds(12)).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null)   // 사이트 releases.json 먼저 (GitHub 한도에 덜 걸림)
                         ?? JsonNode.Parse(await Http.GetStringAsync("https://api.github.com/repos/kgy9948/" + i.App + "/releases/latest", ct.Token));
-                r.Ver = Parse((string)j?["tag_name"]); r.Notes = (string)j?["body"] ?? "";
+                r.Tag = (string)j?["tag_name"]; r.Ver = Parse(r.Tag); r.Notes = (string)j?["body"] ?? "";
                 var ok = i.Asset ?? (n => n.StartsWith(i.App + "-", StringComparison.OrdinalIgnoreCase) && n.EndsWith(i.Portable ? "-Portable.zip" : "-Setup.exe", StringComparison.OrdinalIgnoreCase));
                 if (j?["assets"] is JsonArray a)
                     foreach (var x in a)
@@ -84,9 +84,28 @@ namespace NamuLabs
         {
             var f = new FileInfo(path); if (!f.Exists) return i.English ? "The file is missing" : "파일이 없습니다";
             if (r.Size > 0 && f.Length != r.Size) return i.English ? "The download is incomplete" : "받은 크기가 맞지 않습니다 (" + f.Length + " / " + r.Size + ")";
-            if (r.Sha == null) return null;
-            using var s = File.OpenRead(path);
+            if (r.Sha == null) return NoProof(i);
+            using var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s)).ToLowerInvariant() == r.Sha ? null : i.English ? "The downloaded file is not the one that was released. It was deleted." : "받은 파일이 릴리스의 파일과 다릅니다. 지웠습니다.";
+        }
+        static string NoProof(UpdateInfo i) => i.English ? "This release has no value to check that the file is genuine, so it was not installed. Please try again later." : "이 릴리스에는 파일이 진짜인지 확인할 값이 없어 설치하지 않습니다. 잠시 뒤 다시 해 보세요.";
+        /// <summary>시험: 이 주소로 시작하는 파일도 받음 (앱에서는 늘 null)</summary>
+        internal static string TestFiles = null;
+        internal static Func<string, Task<string>> Read = url => Http.GetStringAsync(url).WaitAsync(TimeSpan.FromSeconds(12));
+        /// <summary>이 앱의 GitHub 릴리스에 있는 파일인지</summary>
+        public static bool Ours(string url, string app) => TestFiles != null && url?.StartsWith(TestFiles) == true ||
+            Regex.IsMatch(url ?? "", "^https://github\\.com/kgy9948/" + Regex.Escape(app) + @"/releases/download/[^/?#\\]+/[^/?#\\]+$", RegexOptions.IgnoreCase) && !url.Contains("..");
+        /// <summary>릴리스 정보에 확인 값이 없을 때: GitHub 에 그 태그를 묻고, 안 되면 사이트 목록에서 같은 주소의 파일을 찾음 (같은 주소의 값이므로 오래된 목록도 괜찮음)</summary>
+        public static async Task<string> FindDigest(string app, string tag, string url)
+        {
+            string In(JsonNode release)
+            {
+                if (release?["assets"] is JsonArray a) foreach (var x in a) if (string.Equals((string)x?["browser_download_url"], url, StringComparison.OrdinalIgnoreCase) && Digest((string)x["digest"]) is { } d) return d;
+                return null;
+            }
+            try { if (In(JsonNode.Parse(await Read("https://api.github.com/repos/kgy9948/" + app + "/releases/tags/" + Uri.EscapeDataString(tag ?? "")))) is { } d) return d; } catch { }
+            try { if (JsonNode.Parse(await Read("https://kgy9948.github.io/releases.json"))?["repos"]?[app] is JsonArray all) foreach (var x in all) if (In(x) is { } d) return d; } catch { }
+            return null;
         }
         /// <summary>이만큼 아무것도 오지 않으면 받기를 멈춤 (초)</summary>
         public static int StallSeconds = 30;
@@ -99,9 +118,12 @@ namespace NamuLabs
         }
         static async Task<string> Download0(UpdateInfo i, UpdateRelease r, IProgress<double> progress, CancellationToken ct, Action alive)
         {
+            if (!Ours(r.FileUrl, i.App)) throw new IOException(NoProof(i));
+            r.Sha ??= await FindDigest(i.App, r.Tag, r.FileUrl).WaitAsync(ct); alive();
+            if (r.Sha == null) throw new IOException(NoProof(i));   // 확인할 값이 없으면 받지도 실행하지도 않음
             string dir = Path.Combine(Path.GetTempPath(), "NAMU.LABS", "update"); Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, r.VerText + "-" + Path.GetFileName(r.FileName)), part = path + ".part";
-            if (r.Size > 0 && File.Exists(path) && Wrong(i, r, path) == null) { progress?.Report(1); return path; }
+            if (File.Exists(path) && Wrong(i, r, path) == null) { progress?.Report(1); return path; }
             using (var resp = await Http.GetAsync(r.FileUrl, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 resp.EnsureSuccessStatusCode();
@@ -137,8 +159,11 @@ namespace NamuLabs
         /// <summary>설치를 시작 (뒤이어 앱을 끝낼 것). 권한 요청을 취소하면 OperationCanceledException</summary>
         /// <returns>도는 설치 프로그램 (포터블은 null). 설치 프로그램이 파일을 바꾸기 직전에 이 앱을 끄므로, 그때까지 앱은 켜 둔 채로 기다린다:
         /// 먼저 끝내 버리면 설치가 거절되거나 멈췄을 때 아무것도 켜져 있지 않아 멀리서 다시 들어올 수 없다</returns>
-        public static Process Install(UpdateInfo i, string file)
+        public static Process Install(UpdateInfo i, UpdateRelease r, string file)
         {
+            // 받은 뒤 설치를 누르기까지 · 권한 창이 떠 있는 동안 다른 프로그램이 파일을 바꿔 놓지 못하게: 쥔 채로 다시 확인하고 시작
+            using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (Wrong(i, r, file) is { } bad) throw new IOException(bad);
             if (i.Apply != null) { i.Apply(file); return null; }
             string exe = Path.GetFullPath(Environment.ProcessPath ?? Application.ExecutablePath);
             if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) { SwapPortable(file, exe, i.Relaunch); return null; }
@@ -318,7 +343,7 @@ namespace NamuLabs
                 if (Blocked()) { Reset(false); return; }
                 _working = false; _close.Enabled = false; _status.Text = _i.Relaunch ? Tx(_i.App + " 새 버전을 설치하는 중… 끝나면 다시 열립니다.", "Installing " + _i.App + "… it will reopen when done.")
                     : Tx(_i.App + " 새 버전을 설치하는 중… 끝나도 다시 켜지지 않습니다.", "Installing " + _i.App + "… it will stay closed when done.");
-                var setup = await Task.Run(() => UpdateCore.Install(_i, f));
+                var setup = await Task.Run(() => UpdateCore.Install(_i, _r, f));
                 if (setup != null && await UpdateCore.Finish(_i, setup) is { } why) { if (IsDisposed) return; _status.Text = Tx("업데이트하지 못했습니다: ", "Update failed: ") + why; Reset(true); return; }
                 _i.Quit();
             }

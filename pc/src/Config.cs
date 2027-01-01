@@ -18,6 +18,12 @@ public sealed class Config
     public string Mode { get; set; }
     /// <summary>창 테마: system · light · dark</summary>
     public string Theme { get; set; } = "system";
+    /// <summary>언어: system(Windows 표시 언어) · ko · en. 창과 폰으로 가는 알림 글에 모두</summary>
+    public string Lang { get; set; } = "system";
+    public static readonly string SystemLang = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("ko", StringComparison.OrdinalIgnoreCase) ? "ko" : "en";
+    public void ApplyLang() => Say.En = (Lang is "ko" or "en" ? Lang : SystemLang) == "en";
+    /// <summary>시험용 폴더로 켰으면 이름 있는 잠금도 따로 (쓰고 있는 진짜 설치와 섞이지 않게)</summary>
+    public static string Tag => Environment.GetEnvironmentVariable("CLANOTINOW_HOME") is { Length: > 0 } ? ".test" : "";
     /// <summary>하루 한 번 자동 업데이트 확인 끄기</summary>
     public bool NoAutoUpdate { get; set; }
     /// <summary>앱을 켤 때 부팅 애니메이션을 보지 않음</summary>
@@ -31,7 +37,7 @@ public sealed class Config
     [JsonIgnore] public byte[] KeyBytes => Relay.FromB64Url(Key);
 
     /// <summary>실행 파일이 있는 폴더</summary>
-    public static string ExeDir => Path.GetDirectoryName(Environment.ProcessPath ?? Application.ExecutablePath)!;
+    public static string ExeDir => Path.GetDirectoryName(Environment.ProcessPath)!;
     /// <summary>실행 파일 옆에 config.json 이 있으면 포터블</summary>
     public static bool IsPortable => Environment.GetEnvironmentVariable("CLANOTINOW_HOME") is not { Length: > 0 } && File.Exists(Path.Combine(ExeDir, "config.json"));
     /// <summary>CLANOTINOW_HOME(시험용) 또는 포터블 폴더면 설정 · 상태를 모두 그 폴더에 둔다</summary>
@@ -59,7 +65,7 @@ public sealed class Config
         if (c == null && Read(FilePath + ".bak", out _) is { } b) { c = b; if (!busy) try { c.Save(); } catch { } }
         else if (c is { Paired: true } && !File.Exists(FilePath + ".bak")) try { Put(FilePath + ".bak", JsonSerializer.SerializeToUtf8Bytes(c, Opt)); } catch { }
         bool fresh = c == null; c ??= new Config();
-        c.Rules ??= new Rules();
+        c.Rules ??= new Rules(); c.ApplyLang();
         if (!c.Paired) { c.NewKeys(); if (busy && fresh) c._busy = true; else c.Save(); }
         return c;
     }
@@ -132,6 +138,14 @@ public static class Log
             File.AppendAllText(FilePath, $"{DateTime.Now:MM-dd HH:mm:ss}  {line.Replace('\n', ' ')}\n");
         }
         catch { }
+    }
+    /// <summary>버그 리포트에 넣을 사본: 알림의 제목 · 내용(무슨 일을 시켰는지)은 빼고 종류와 결과만</summary>
+    public static string ForReport()
+    {
+        string to = Path.Combine(Config.StateDir, "log-report.txt");
+        try { File.WriteAllLines(to, File.ReadAllLines(FilePath).Select(l => { var m = System.Text.RegularExpressions.Regex.Match(l, @"^(\S+ \S+\s+(?:done|all|ask|input|stop|usage|sync|test|reset)\s+.*?) · "); return m.Success ? m.Groups[1].Value : l; })); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return to;
     }
     public static IEnumerable<string> Recent(int n)
     {
